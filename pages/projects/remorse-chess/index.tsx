@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { BalancedTag, Toggle } from '@/components/remorse-chess/Balance';
 import { Marker } from '@/components/remorse-chess/Marker';
 import {
@@ -42,6 +42,7 @@ import {
   useCancelGame,
   inlineError,
   useCreateGame,
+  useFinishedGames,
   useMutuals,
   useNewFollowers,
   useAnswerFollower,
@@ -51,7 +52,11 @@ import {
 } from '@/components/remorse-chess/useGame';
 import { useYourMoveAlerts } from '@/components/remorse-chess/useYourMoveAlerts';
 import { colorName, resultText } from '@/lib/remorse/describe';
-import { gamePath, shareOrCopyInvite } from '@/lib/remorse/paths';
+import {
+  FIND_PLAYERS_PATH,
+  gamePath,
+  shareOrCopyInvite,
+} from '@/lib/remorse/paths';
 import { cn } from '@/lib/utils';
 import {
   buttonMd,
@@ -606,6 +611,12 @@ const ChallengeSearch = ({
             </li>
           )}
         </ul>
+        <Link
+          href={FIND_PLAYERS_PATH}
+          className='text-sm font-semibold text-[#ffd27a] hover:underline'
+        >
+          Find someone new to follow →
+        </Link>
       </DialogContent>
     </Dialog>
   );
@@ -631,8 +642,14 @@ const ChallengePicker = ({
   if (!mutuals.data.length) {
     return (
       <p className='text-[13px] text-[#a29e96]'>
-        No one yet. Tap a player’s name in any game to follow them. Once they
-        follow you back, they show up here.
+        No one yet.{' '}
+        <Link
+          href={FIND_PLAYERS_PATH}
+          className='font-semibold text-[#ffd27a] hover:underline'
+        >
+          Find players
+        </Link>{' '}
+        to follow. Once they follow you back, they show up here.
       </p>
     );
   }
@@ -711,6 +728,35 @@ const NewFollowers = () => {
   );
 };
 
+// Under a paged list: loads its next page while there is one
+const LoadMore = ({
+  query,
+}: {
+  query: ReturnType<typeof useFinishedGames>;
+}) => {
+  if (!query.hasNextPage) return null;
+  const pages = query.data?.pages ?? [];
+  const shown = pages.reduce((sum, page) => sum + page.games.length, 0);
+  const left = (pages[0]?.total ?? 0) - shown;
+  return (
+    <div className='mt-3 flex flex-col items-center gap-1'>
+      <button
+        type='button'
+        className={small}
+        disabled={query.isFetchingNextPage}
+        onClick={() => query.fetchNextPage()}
+      >
+        {query.isFetchingNextPage
+          ? 'Loading…'
+          : `Show more${left > 0 ? ` (${left} left)` : ''}`}
+      </button>
+      {query.isFetchNextPageError && (
+        <p className='text-xs text-red-300'>{query.error?.message}</p>
+      )}
+    </div>
+  );
+};
+
 type BalanceMode = 'challenge' | 'online' | 'local';
 
 // Each card's balance switch, remembered on this device. Before the switches
@@ -758,6 +804,8 @@ const LobbyPage = ({ email }: { email: string }) => {
   const stats = useStats();
   const profile = useProfile();
   const create = useCreateGame();
+  const finished = useFinishedGames(false);
+  const archived = useFinishedGames(true);
   const [showArchived, setShowArchived] = useState(false);
   const { balanced, toggle } = useBalancedSettings();
   const [timeControl, setTimeControl] = useTimeControlSetting();
@@ -784,20 +832,32 @@ const LobbyPage = ({ email }: { email: string }) => {
     );
 
   const list = useMemo(() => games.data ?? [], [games.data]);
-  const visible = list.filter((game) => !game.archived);
-  const archived = list.filter((game) => game.archived);
   // Games waiting on you float to the top; games still missing a player
   // (invites, challenges, random searches) wait in their own section
-  const active = visible
-    .filter((game) => !game.winner && !inviteOpen(game))
+  const active = list
+    .filter((game) => !inviteOpen(game))
     .sort((a, b) => Number(b.yourMove) - Number(a.yourMove));
-  const waiting = visible
-    .filter((game) => !game.winner && inviteOpen(game))
+  const waiting = list
+    .filter(inviteOpen)
     .sort(
       (a, b) =>
         Number(Boolean(b.challenge?.you)) - Number(Boolean(a.challenge?.you)),
     );
-  const finished = visible.filter((game) => game.winner);
+  const finishedGames = finished.data?.pages.flatMap((page) => page.games);
+  const archivedGames = archived.data?.pages.flatMap((page) => page.games);
+  const archivedTotal = archived.data?.pages[0]?.total ?? 0;
+
+  // A game that leaves the open list has ended (or was canceled): refresh
+  // the finished list so it shows up there
+  const { refetch: refetchFinished } = finished;
+  const openIds = useRef<Set<number> | null>(null);
+  useEffect(() => {
+    if (!games.data) return;
+    const now = new Set(games.data.map((game) => game.id));
+    const before = openIds.current;
+    openIds.current = now;
+    if (before && [...before].some((id) => !now.has(id))) refetchFinished();
+  }, [games.data, refetchFinished]);
 
   const alerts = useMemo(
     () =>
@@ -954,41 +1014,27 @@ const LobbyPage = ({ email }: { email: string }) => {
           </div>
         )}
 
-        {games.isSuccess && list.length === 0 && (
-          <section className='flex flex-col items-center gap-2 rounded-xl border border-dashed border-[#3a3733] px-4 py-8 text-center'>
-            <Marker
-              trauma='devastated'
-              healed={false}
-              turnsLeft={3}
-              kills={0}
-              className='block h-[62px] w-[58px]'
-            />
-            <strong className='text-white'>No games yet</strong>
-            <p className={muted}>
-              Start one above. Your pieces are already nervous.
-            </p>
-          </section>
-        )}
+        {games.isSuccess &&
+          list.length === 0 &&
+          finished.isSuccess &&
+          !finishedGames?.length &&
+          archivedTotal === 0 && (
+            <section className='flex flex-col items-center gap-2 rounded-xl border border-dashed border-[#3a3733] px-4 py-8 text-center'>
+              <Marker
+                trauma='devastated'
+                healed={false}
+                turnsLeft={3}
+                kills={0}
+                className='block h-[62px] w-[58px]'
+              />
+              <strong className='text-white'>No games yet</strong>
+              <p className={muted}>
+                Start one above. Your pieces are already nervous.
+              </p>
+            </section>
+          )}
 
         <NewFollowers />
-
-        {waiting.length > 0 && (
-          <section>
-            <h2 className={cn(h2, 'flex items-center gap-2')}>
-              Waiting
-              {challenged > 0 && (
-                <span
-                  className='grid h-6 min-w-6 place-items-center rounded-full bg-[#c62828] px-1.5 text-xs font-bold text-white tabular-nums shadow-[0_1px_0_#120d0b]'
-                  title={`${challenged} waiting on your answer`}
-                  aria-label={`${challenged} waiting on your answer`}
-                >
-                  {challenged}
-                </span>
-              )}
-            </h2>
-            <div className='flex flex-col gap-2'>{waiting.map(row)}</div>
-          </section>
-        )}
 
         {active.length > 0 && (
           <section>
@@ -1008,26 +1054,52 @@ const LobbyPage = ({ email }: { email: string }) => {
           </section>
         )}
 
-        {finished.length > 0 && (
+        {waiting.length > 0 && (
           <section>
-            <h2 className={h2}>Finished</h2>
-            <div className='flex flex-col gap-2'>{finished.map(row)}</div>
+            <h2 className={cn(h2, 'flex items-center gap-2')}>
+              Waiting
+              {challenged > 0 && (
+                <span
+                  className='grid h-6 min-w-6 place-items-center rounded-full bg-[#c62828] px-1.5 text-xs font-bold text-white tabular-nums shadow-[0_1px_0_#120d0b]'
+                  title={`${challenged} waiting on your answer`}
+                  aria-label={`${challenged} waiting on your answer`}
+                >
+                  {challenged}
+                </span>
+              )}
+            </h2>
+            <div className='flex flex-col gap-2'>{waiting.map(row)}</div>
           </section>
         )}
 
-        {archived.length > 0 && (
+        {finished.isError && (
+          <p className='text-sm text-red-300'>{finished.error.message}</p>
+        )}
+
+        {finishedGames && finishedGames.length > 0 && (
+          <section>
+            <h2 className={h2}>Finished</h2>
+            <div className='flex flex-col gap-2'>{finishedGames.map(row)}</div>
+            <LoadMore query={finished} />
+          </section>
+        )}
+
+        {archivedTotal > 0 && (
           <section>
             <button
               type='button'
               className='cursor-pointer text-sm font-semibold text-[#a29e96] hover:text-white'
               onClick={() => setShowArchived(!showArchived)}
             >
-              {showArchived ? '▾' : '▸'} Archived ({archived.length})
+              {showArchived ? '▾' : '▸'} Archived ({archivedTotal})
             </button>
-            {showArchived && (
-              <div className='mt-3 flex flex-col gap-2'>
-                {archived.map(row)}
-              </div>
+            {showArchived && archivedGames && (
+              <>
+                <div className='mt-3 flex flex-col gap-2'>
+                  {archivedGames.map(row)}
+                </div>
+                <LoadMore query={archived} />
+              </>
             )}
           </section>
         )}

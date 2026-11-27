@@ -4,12 +4,14 @@ import { bodyOf, HttpError, idField } from '@/services/api';
 import { logger } from '@/services/logger';
 import { remorseRoute } from '@/services/remorseApi';
 import {
+  countFinishedGames,
   createGame,
   createChallenge,
   createRematch,
   findMatch,
   getGame,
   listGames,
+  OPEN_GAMES_LIMIT,
 } from '@/services/remorseDb';
 import { expireGames } from '@/services/remorseClock';
 import { publishGameChange } from '@/services/remorseLive';
@@ -108,10 +110,31 @@ const postGame = async (req: NextApiRequest, email: string) => {
   return createGame(email, body.mode, color, balanced ?? false, timeControl);
 };
 
+const PAGE_SIZE = 10;
+
+// No query: your open games. `?finished=true` (or `?archived=true`): a page
+// of finished games, older than the `before` game id, with whether there's
+// more and how many there are in all.
+const getGames = async (req: NextApiRequest, email: string) => {
+  await expireGames({ email });
+  const archived = req.query.archived === 'true';
+  if (!archived && req.query.finished !== 'true') {
+    return listGames(email, 'open', null, OPEN_GAMES_LIMIT);
+  }
+  const before =
+    req.query.before === undefined ? null : idField(req.query.before, 'before');
+  const [page, total] = await Promise.all([
+    listGames(email, archived ? 'archived' : 'finished', before, PAGE_SIZE + 1),
+    countFinishedGames(email, archived),
+  ]);
+  return {
+    games: page.slice(0, PAGE_SIZE),
+    hasMore: page.length > PAGE_SIZE,
+    total,
+  };
+};
+
 export default remorseRoute({
-  GET: async (_req, email) => {
-    await expireGames({ email });
-    return listGames(email);
-  },
+  GET: getGames,
   POST: postGame,
 });

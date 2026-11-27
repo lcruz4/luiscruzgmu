@@ -1,5 +1,8 @@
 import {
+  type InfiniteData,
+  keepPreviousData,
   skipToken,
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
@@ -14,10 +17,12 @@ import type { TimeCategory } from '@/lib/remorse/timeControls';
 import { DEPLOYING_CODE } from '@/lib/remorse/deploy';
 import type {
   Color,
+  FinishedGamesPage,
   GameResponse,
   GameSummary,
   MoveAction,
   NewFollower,
+  PlayerMatch,
   PlayerPage,
   PlayerRef,
   PlayerStats,
@@ -76,6 +81,28 @@ export const useGames = () =>
     refetchInterval: () =>
       typeof document !== 'undefined' && document.hidden ? 60_000 : 15_000,
     refetchIntervalInBackground: true,
+  });
+
+// Under GAMES_KEY, so whatever refreshes the lobby refreshes these too
+const finishedKey = (archived: boolean) => [
+  ...GAMES_KEY,
+  archived ? 'archived' : 'finished',
+];
+
+// Finished games a page at a time, archived or not
+export const useFinishedGames = (archived: boolean) =>
+  useInfiniteQuery({
+    queryKey: finishedKey(archived),
+    queryFn: ({ pageParam }) =>
+      request<FinishedGamesPage>(
+        `${API}?${archived ? 'archived' : 'finished'}=true${
+          pageParam ? `&before=${pageParam}` : ''
+        }`,
+      ),
+    initialPageParam: 0,
+    getNextPageParam: (last) =>
+      last.hasMore ? last.games[last.games.length - 1]?.id : undefined,
+    refetchOnMount: 'always',
   });
 
 const PROFILE_KEY = ['remorse-chess', 'profile'];
@@ -237,6 +264,18 @@ export const useFollow = (id: number) => {
   });
 };
 
+// Players by name; with no query, people you've played or who follow you
+// that you don't follow yet
+export const usePlayerSearch = (query: string) =>
+  useQuery({
+    queryKey: ['remorse-chess', 'player-search', query],
+    queryFn: () =>
+      request<PlayerMatch[]>(
+        `/api/remorse-chess/players?q=${encodeURIComponent(query)}`,
+      ),
+    placeholderData: keepPreviousData,
+  });
+
 const NEW_FOLLOWERS_KEY = ['remorse-chess', 'new-followers'];
 
 export const useNewFollowers = () =>
@@ -312,11 +351,19 @@ export const useArchive = () => {
         method: 'POST',
         body: JSON.stringify({ type: archived ? 'archive' : 'unarchive' }),
       }),
+    // Leaves the list it was in; it shows in the other once that refetches
     onMutate: ({ id, archived }) =>
-      queryClient.setQueryData<GameSummary[]>(
-        GAMES_KEY,
-        (games) =>
-          games?.map((game) => (game.id === id ? { ...game, archived } : game)),
+      queryClient.setQueryData<InfiniteData<FinishedGamesPage>>(
+        finishedKey(!archived),
+        (data) =>
+          data && {
+            ...data,
+            pages: data.pages.map((page) => ({
+              ...page,
+              games: page.games.filter((game) => game.id !== id),
+              total: page.total - 1,
+            })),
+          },
       ),
     onSettled: () => queryClient.invalidateQueries({ queryKey: GAMES_KEY }),
   });
