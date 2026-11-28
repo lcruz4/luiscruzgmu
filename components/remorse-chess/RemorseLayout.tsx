@@ -6,6 +6,7 @@ import {
   REMORSE_INSTALL_PATH,
   REMORSE_LANDING_PATH,
 } from '@/lib/auth';
+import { FIND_PLAYERS_PATH } from '@/lib/remorse/paths';
 import { cn } from '@/lib/utils';
 import type { TutorialKey } from '@/lib/remorse/tutorial';
 import { DeployDialog } from './DeployDialog';
@@ -54,6 +55,13 @@ export const DefaultActions = () => {
       >
         Rules
       </button>
+      <Link
+        href={FIND_PLAYERS_PATH}
+        className={navItem}
+        onClick={() => setMenuOpen(false)}
+      >
+        Find players
+      </Link>
       <Link
         href='/projects/remorse-chess/profile'
         className={navItem}

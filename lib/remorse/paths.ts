@@ -1,5 +1,7 @@
 export const gamePath = (id: number) => `/projects/remorse-chess/${id}`;
 
+export const FIND_PLAYERS_PATH = '/projects/remorse-chess/players';
+
 export const playerPath = (id: number) =>
   `/projects/remorse-chess/players/${id}`;
 

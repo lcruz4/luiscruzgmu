@@ -134,6 +134,19 @@ export interface PlayerRef {
   icon: PlayerIcon | null;
 }
 
+// A page of finished games in the lobby; total: all of them, every page
+export interface FinishedGamesPage {
+  games: GameSummary[];
+  hasMore: boolean;
+  total: number;
+}
+
+// A player in the find-players search, and how you two are connected
+export interface PlayerMatch extends PlayerRef {
+  following: boolean;
+  followsYou: boolean;
+}
+
 // Someone who followed you since you last looked; followingBack: you
 // already follow them
 export interface NewFollower extends PlayerRef {

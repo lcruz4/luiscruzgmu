@@ -20,6 +20,7 @@ import type {
   GameSummary,
   NewFollower,
   PlayerPage,
+  PlayerMatch,
   PlayerRef,
   PlayerStats,
   Trauma,
@@ -229,7 +230,19 @@ const applyRatings = async (
   }
 };
 
-export const listGames = async (email: string): Promise<GameSummary[]> => {
+export type GameListStatus = 'open' | 'finished' | 'archived';
+
+// Open games are few; a lobby lists them all
+export const OPEN_GAMES_LIMIT = 100;
+
+// Open games (no winner yet), or a page of finished ones: archived or not,
+// newest first, older than the `before` game
+export const listGames = async (
+  email: string,
+  status: GameListStatus,
+  before: number | null,
+  limit: number,
+): Promise<GameSummary[]> => {
   const { rows } = await remorsePool.query<
     GameRow &
       NameColumns &
@@ -270,10 +283,17 @@ export const listGames = async (email: string): Promise<GameSummary[]> => {
      LEFT JOIN player_ratings qc ON qc.email = g.challenged_email AND qc.category = g.category
      LEFT JOIN rating_changes rw ON rw.game_id = g.id AND rw.email = g.white_email
      LEFT JOIN rating_changes rb ON rb.game_id = g.id AND rb.email = g.black_email
-     WHERE g.white_email = $1 OR g.black_email = $1 OR g.challenged_email = $1
-     ORDER BY g.updated_at DESC
-     LIMIT 50`,
-    [email],
+     WHERE (g.white_email = $1 OR g.black_email = $1 OR g.challenged_email = $1)
+       AND CASE $2::text
+             WHEN 'open' THEN g.state->>'winner' IS NULL
+             ELSE g.state->>'winner' IS NOT NULL
+               AND (a.game_id IS NOT NULL) = ($2::text = 'archived')
+           END
+       AND ($3::int IS NULL
+         OR (g.updated_at, g.id) < (SELECT b.updated_at, b.id FROM games b WHERE b.id = $3))
+     ORDER BY g.updated_at DESC, g.id DESC
+     LIMIT $4`,
+    [email, status, before, limit],
   );
   return rows.map((row) => ({
     id: row.id,
@@ -305,6 +325,20 @@ export const listGames = async (email: string): Promise<GameSummary[]> => {
     timeControl: row.time_control,
     updatedAt: row.updated_at.toISOString(),
   }));
+};
+
+// How many finished games you have, archived or not
+export const countFinishedGames = async (email: string, archived: boolean) => {
+  const { rows } = await remorsePool.query<{ count: number }>(
+    `SELECT count(*)::int AS count
+     FROM games g
+     LEFT JOIN game_archives a ON a.game_id = g.id AND a.email = $1
+     WHERE (g.white_email = $1 OR g.black_email = $1 OR g.challenged_email = $1)
+       AND g.state->>'winner' IS NOT NULL
+       AND (a.game_id IS NOT NULL) = $2`,
+    [email, archived],
+  );
+  return rows[0]?.count ?? 0;
 };
 
 // Each category's rating, rounded; 1200 for any row that's missing
@@ -1783,6 +1817,91 @@ export const listMutuals = async (email: string): Promise<PlayerRef[]> => {
      WHERE f.follower_email = $1
      ORDER BY last.played_at DESC NULLS LAST,
               lower(COALESCE(p.username, split_part(p.email, '@', 1)))`,
+    [email],
+  );
+  return rows;
+};
+
+// Players whose name contains the query, names starting with it first.
+// With no query: people you've played online or who follow you, that you
+// don't follow yet, most recent first.
+export const searchPlayers = async (
+  email: string,
+  query: string,
+): Promise<PlayerMatch[]> => {
+  if (!query) {
+    const { rows } = await remorsePool.query<PlayerMatch>(
+      `SELECT p.id, COALESCE(p.username, split_part(p.email, '@', 1)) AS name, p.icon,
+              false AS following,
+              EXISTS (
+                SELECT 1
+                FROM follows f
+                WHERE f.follower_email = p.email AND f.followee_email = $1
+              ) AS "followsYou"
+       FROM players p
+       JOIN LATERAL (
+         SELECT max(contact.seen) AS seen
+         FROM (
+           SELECT g.updated_at AS seen
+           FROM games g
+           WHERE g.mode = 'online'
+             AND ((g.white_email = $1 AND g.black_email = p.email)
+               OR (g.white_email = p.email AND g.black_email = $1))
+           UNION ALL
+           SELECT f.created_at
+           FROM follows f
+           WHERE f.follower_email = p.email AND f.followee_email = $1
+         ) contact
+       ) last ON last.seen IS NOT NULL
+       WHERE p.email <> $1
+         AND NOT EXISTS (
+           SELECT 1
+           FROM follows f
+           WHERE f.follower_email = $1 AND f.followee_email = p.email
+         )
+       ORDER BY last.seen DESC
+       LIMIT 20`,
+      [email],
+    );
+    return rows;
+  }
+  const { rows } = await remorsePool.query<PlayerMatch>(
+    `SELECT p.id, COALESCE(p.username, split_part(p.email, '@', 1)) AS name, p.icon,
+            EXISTS (
+              SELECT 1
+              FROM follows f
+              WHERE f.follower_email = $1 AND f.followee_email = p.email
+            ) AS following,
+            EXISTS (
+              SELECT 1
+              FROM follows f
+              WHERE f.follower_email = p.email AND f.followee_email = $1
+            ) AS "followsYou"
+     FROM players p
+     WHERE p.email <> $1
+       AND strpos(lower(COALESCE(p.username, split_part(p.email, '@', 1))), lower($2)) > 0
+     ORDER BY strpos(lower(COALESCE(p.username, split_part(p.email, '@', 1))), lower($2)) = 1 DESC,
+              lower(COALESCE(p.username, split_part(p.email, '@', 1)))
+     LIMIT 20`,
+    [email, query],
+  );
+  return rows;
+};
+
+// Everyone you follow, friends (they follow back) first, then by name
+export const listFollowing = async (email: string): Promise<PlayerMatch[]> => {
+  const { rows } = await remorsePool.query<PlayerMatch>(
+    `SELECT p.id, COALESCE(p.username, split_part(p.email, '@', 1)) AS name, p.icon,
+            true AS following,
+            EXISTS (
+              SELECT 1
+              FROM follows back
+              WHERE back.follower_email = p.email AND back.followee_email = $1
+            ) AS "followsYou"
+     FROM follows f
+     JOIN players p ON p.email = f.followee_email
+     WHERE f.follower_email = $1
+     ORDER BY "followsYou" DESC, lower(COALESCE(p.username, split_part(p.email, '@', 1)))`,
     [email],
   );
   return rows;

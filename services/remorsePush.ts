@@ -7,7 +7,7 @@ import {
 import { isLive } from '@/lib/remorse/timeControls';
 import type { GameResponse } from '@/types/remorse';
 import { logger } from './logger';
-import { listGames, remorsePool } from './remorseDb';
+import { listGames, OPEN_GAMES_LIMIT, remorsePool } from './remorseDb';
 
 const publicKey = process.env.REMORSE_VAPID_PUBLIC_KEY;
 const privateKey = process.env.REMORSE_VAPID_PRIVATE_KEY;
@@ -138,7 +138,7 @@ export const notifyOpponent = async (
   );
   if (!message) return;
 
-  const games = await listGames(recipient);
+  const games = await listGames(recipient, 'open', null, OPEN_GAMES_LIMIT);
   await sendToEmail(recipient, {
     ...message,
     tag: `remorse-${game.id}`,

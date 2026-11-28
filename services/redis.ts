@@ -83,6 +83,19 @@ class RedisService {
     return this._client.get(key);
   }
 
+  // Sorted-set helpers; null when Redis isn't connected
+  zAdd(key: string, score: number, value: string) {
+    if (!this._client) return Promise.resolve(null);
+    return this._client.zAdd(key, { score, value });
+  }
+
+  // Drops members scored below `min`, then counts the rest
+  async zCountFrom(key: string, min: number) {
+    if (!this._client) return null;
+    await this._client.zRemRangeByScore(key, '-inf', `(${min}`);
+    return this._client.zCard(key);
+  }
+
   // OVERLOADS When extraData is provided, T must extend Record<string, unknown>
   withCache<T, U extends Record<string, unknown>>(
     keyOrOpts: WithCacheWithExtraDataOptions<U>,
