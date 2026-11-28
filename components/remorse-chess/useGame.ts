@@ -275,23 +275,32 @@ export const useFollow = (id: number) => {
   });
 };
 
-// A new player who came from someone's link follows them, once
+// A new player who came from someone's link follows them, and they follow
+// back. Returns that player's id once done.
 export const useFollowInviter = () => {
   const queryClient = useQueryClient();
   const { data } = useProfile();
+  const [inviterId, setInviterId] = useState<number | null>(null);
   useEffect(() => {
     if (!data) return;
     captureInviter();
-    const inviterId = takeInviter();
-    if (inviterId === null || data.chosen || inviterId === data.id) return;
+    const id = takeInviter();
+    if (id === null || data.chosen || id === data.id) return;
     request<null>(
-      `/api/remorse-chess/players/${inviterId}`,
-      { method: 'POST', body: JSON.stringify({ type: 'follow' }) },
+      `/api/remorse-chess/players/${id}`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ type: 'follow', invited: true }),
+      },
       null,
     )
-      .then(() => queryClient.invalidateQueries({ queryKey: MUTUALS_KEY }))
+      .then(() => {
+        setInviterId(id);
+        queryClient.invalidateQueries({ queryKey: MUTUALS_KEY });
+      })
       .catch(() => undefined);
   }, [data, queryClient]);
+  return inviterId;
 };
 
 // Players by name; with no query, people you've played or who follow you

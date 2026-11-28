@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { useRouter } from 'next/router';
 import { type FormEvent, useState } from 'react';
 import {
   Dialog,
@@ -9,57 +10,104 @@ import {
 import { cn } from '@/lib/utils';
 import { buttonMd, ghostButton, goldButton } from './buttons';
 import type { PlayerIcon } from '@/lib/remorse/icons';
-import { TUTORIAL_PATH } from '@/lib/remorse/paths';
+import { gamePath, TUTORIAL_PATH } from '@/lib/remorse/paths';
 import type { TutorialKey } from '@/lib/remorse/tutorial';
 import { IconPicker } from './IconPicker';
 import { PlayerPreview } from './PlayerPreview';
 import { RulesDialog } from './RulesDialog';
-import { useFollowInviter, useProfile, useUpdateProfile } from './useGame';
+import { useTimeControlSetting } from './TimeControls';
+import {
+  useCreateGame,
+  useFollowInviter,
+  usePlayer,
+  useProfile,
+  useUpdateProfile,
+} from './useGame';
 
 const dialogClass =
   'max-w-[calc(100%-32px)] gap-0 font-sans rounded-2xl border-[#3a3733] bg-[#262421] p-5 text-[#e8e6e1] sm:max-w-md sm:rounded-2xl [&>button]:text-[#a29e96]';
 
-// Follows the name prompt: points a new player at the tutorial or the rules
+// Follows the name prompt: points a new player at the tutorial or the rules,
+// or at a game with whoever invited them
 const LearnPrompt = ({
+  inviterId,
   onRules,
   onClose,
 }: {
+  inviterId: number | null;
   onRules: () => void;
   onClose: () => void;
-}) => (
-  <Dialog open onOpenChange={(open) => !open && onClose()}>
-    <DialogContent className={dialogClass}>
-      <div className='flex flex-col gap-3'>
-        <div className='pr-6'>
-          <DialogTitle className='text-xl font-bold text-white'>
-            New to Remorse Chess?
-          </DialogTitle>
-          <DialogDescription className='text-[13.5px] text-[#a29e96]'>
-            Pieces feel what they do here. The tutorial plays you through it in
-            a few minutes, or read the rules first.
-          </DialogDescription>
+}) => {
+  const router = useRouter();
+  const inviter = usePlayer(inviterId ?? undefined);
+  const create = useCreateGame();
+  const [timeControl] = useTimeControlSetting();
+  // A game invite already seats them with their inviter
+  const canChallenge =
+    inviter.data?.followsYou &&
+    router.pathname !== '/projects/remorse-chess/[id]';
+
+  const challenge = () => {
+    if (inviterId === null) return;
+    create.mutate(
+      { challenge: inviterId, timeControl },
+      {
+        onSuccess: ({ id }) => {
+          onClose();
+          router.push(gamePath(id));
+        },
+      },
+    );
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className={dialogClass}>
+        <div className='flex flex-col gap-3'>
+          <div className='pr-6'>
+            <DialogTitle className='text-xl font-bold text-white'>
+              New to Remorse Chess?
+            </DialogTitle>
+            <DialogDescription className='text-[13.5px] text-[#a29e96]'>
+              Pieces feel what they do here. The tutorial plays you through it
+              in a few minutes, or read the rules first.
+            </DialogDescription>
+          </div>
+          {create.isError && (
+            <p className='text-sm text-red-300'>{create.error.message}</p>
+          )}
+          <div className='flex flex-col gap-2'>
+            <Link href={TUTORIAL_PATH} className={cn(goldButton, buttonMd)}>
+              Play the tutorial
+            </Link>
+            <button
+              type='button'
+              className={cn(ghostButton, buttonMd)}
+              onClick={onRules}
+            >
+              Read the rules
+            </button>
+            {canChallenge && (
+              <button
+                type='button'
+                className={cn(ghostButton, buttonMd)}
+                disabled={create.isPending}
+                onClick={challenge}
+              >
+                Challenge {inviter.data?.name}
+              </button>
+            )}
+          </div>
         </div>
-        <div className='flex flex-wrap justify-end gap-2'>
-          <button
-            type='button'
-            className={cn(ghostButton, buttonMd)}
-            onClick={onRules}
-          >
-            Read the rules
-          </button>
-          <Link href={TUTORIAL_PATH} className={cn(goldButton, buttonMd)}>
-            Play the tutorial
-          </Link>
-        </div>
-      </div>
-    </DialogContent>
-  </Dialog>
-);
+      </DialogContent>
+    </Dialog>
+  );
+};
 
 // Asks a new player to pick a name once. Closing it keeps the default (their
 // email before the @) and stops it asking again. Then offers the tutorial.
 export const UsernamePrompt = () => {
-  useFollowInviter();
+  const inviterId = useFollowInviter();
   const profile = useProfile();
   const update = useUpdateProfile();
   const [username, setUsername] = useState<string | null>(null);
@@ -79,6 +127,7 @@ export const UsernamePrompt = () => {
       <>
         {learn && (
           <LearnPrompt
+            inviterId={inviterId}
             onRules={() => {
               setLearn(false);
               setRulesSlide('intro');

@@ -697,6 +697,29 @@ export const createRematch = async (
     return { id: rows[0].id, color };
   });
 
+// Archives your games that finished over a week ago, once each: a game you
+// restore stays restored. A finished game no longer changes, so its
+// updated_at is when it ended.
+export const autoArchiveGames = async (email: string) => {
+  await remorsePool.query(
+    `WITH due AS (
+       INSERT INTO game_auto_archives (game_id, email)
+       SELECT id, $1
+       FROM games
+       WHERE (white_email = $1 OR black_email = $1)
+         AND state->>'winner' IS NOT NULL
+         AND updated_at < now() - interval '7 days'
+       ON CONFLICT DO NOTHING
+       RETURNING game_id
+     )
+     INSERT INTO game_archives (game_id, email)
+     SELECT game_id, $1
+     FROM due
+     ON CONFLICT DO NOTHING`,
+    [email],
+  );
+};
+
 export const setArchived = async (
   id: number,
   email: string,
@@ -1759,6 +1782,24 @@ export const setFollowing = async (
     followee,
     mutual: Boolean(back.rowCount),
   };
+};
+
+// The player whose link a new player signed up from follows them back, so
+// the two can challenge each other. Quietly: the follow shows as seen. Only
+// for an account made in the last day that hasn't picked a name yet.
+export const followBackInvitee = async (email: string, inviterId: number) => {
+  await remorsePool.query(
+    `INSERT INTO follows (follower_email, followee_email, seen_at)
+     SELECT inviter.email, invitee.email, now()
+     FROM players inviter, players invitee
+     WHERE inviter.id = $2
+       AND invitee.email = $1
+       AND inviter.email <> invitee.email
+       AND NOT invitee.name_chosen
+       AND invitee.created_at > now() - interval '1 day'
+     ON CONFLICT DO NOTHING`,
+    [email, inviterId],
+  );
 };
 
 // Follows of you not yet seen in your lobby, newest first
