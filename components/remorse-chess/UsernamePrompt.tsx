@@ -94,7 +94,7 @@ const LearnPrompt = ({
                 disabled={create.isPending}
                 onClick={challenge}
               >
-                Challenge {inviter.data?.name}
+                Play {inviter.data?.name}
               </button>
             )}
           </div>
