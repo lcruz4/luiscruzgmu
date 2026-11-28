@@ -6,6 +6,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { TUTORIAL_PATH } from '@/lib/remorse/paths';
 import { type TutorialKey, TUTORIAL_KEYS } from '@/lib/remorse/tutorial';
 import { cn } from '@/lib/utils';
 import { buttonMd, ghostButton, goldButton } from './buttons';
@@ -141,7 +142,7 @@ export const RulesDialog = ({
               check, checkmate and stalemate.
             </p>
             <Link
-              href='/projects/remorse-chess/tutorial'
+              href={TUTORIAL_PATH}
               onClick={onClose}
               className='mt-3 justify-self-start text-[15px] font-semibold text-[#ffd27a] hover:underline'
             >

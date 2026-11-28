@@ -56,7 +56,9 @@ import { colorName, resultText } from '@/lib/remorse/describe';
 import {
   FIND_PLAYERS_PATH,
   gamePath,
-  shareOrCopyInvite,
+  inviteUrl,
+  shareOrCopyLink,
+  TUTORIAL_PATH,
 } from '@/lib/remorse/paths';
 import { cn } from '@/lib/utils';
 import {
@@ -222,8 +224,10 @@ const Chip = ({ label, tone }: Status) => (
 
 const ShareInvite = ({ id, token }: { id: number; token: string }) => {
   const [copied, setCopied] = useState(false);
+  const profile = useProfile();
   const share = async () => {
-    if (!(await shareOrCopyInvite(id, token))) return;
+    const url = inviteUrl(id, token, profile.data?.id ?? null);
+    if (!(await shareOrCopyLink(url))) return;
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -1004,7 +1008,7 @@ const LobbyPage = ({ email }: { email: string }) => {
             </ModeCard>
           </div>
           <Link
-            href='/projects/remorse-chess/tutorial'
+            href={TUTORIAL_PATH}
             className='mt-3 inline-block text-[15px] font-semibold text-[#ffd27a] hover:underline'
           >
             New to Remorse? Play the tutorial →

@@ -53,6 +53,10 @@ export const PLAYER_ICONS: readonly PlayerIcon[] = [
   ...PIECE_ICONS,
 ];
 
+// A new player's starting icon
+export const randomIcon = () =>
+  PLAYER_ICONS[Math.floor(Math.random() * PLAYER_ICONS.length)];
+
 export const isPlayerIcon = (value: unknown): value is PlayerIcon =>
   PLAYER_ICONS.some((icon) => icon === value);
 

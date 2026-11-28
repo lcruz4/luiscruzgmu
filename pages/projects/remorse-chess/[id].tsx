@@ -21,7 +21,10 @@ import {
   useMarkTutorialSeen,
   useProfile,
 } from '@/components/remorse-chess/useGame';
-import { useBadgeSync } from '@/components/remorse-chess/useYourMoveAlerts';
+import {
+  useBadgeSync,
+  useClearGameNotifications,
+} from '@/components/remorse-chess/useYourMoveAlerts';
 import { inCheck, opponent } from '@/lib/remorse/engine';
 import { gamePath } from '@/lib/remorse/paths';
 import { isLive } from '@/lib/remorse/timeControls';
@@ -50,6 +53,7 @@ const GamePage = () => {
   const [hiddenFrom, setHiddenFrom] = useState<number | null>(null);
   const game = query.data;
   useBadgeSync(game?.version);
+  useClearGameNotifications(id, game?.version);
   const { mutate } = mutation;
   const flag = useCallback(() => mutate({ type: 'flag' }), [mutate]);
   const clocks = useClocks(game, flag);

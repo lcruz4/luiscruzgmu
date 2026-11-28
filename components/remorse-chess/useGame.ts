@@ -15,6 +15,7 @@ import type { TutorialKey } from '@/lib/remorse/tutorial';
 import type { TraumaPercents } from '@/lib/remorse/balance';
 import type { TimeCategory } from '@/lib/remorse/timeControls';
 import { DEPLOYING_CODE } from '@/lib/remorse/deploy';
+import { captureInviter, takeInviter } from '@/lib/remorse/paths';
 import type {
   Color,
   FinishedGamesPage,
@@ -272,6 +273,34 @@ export const useFollow = (id: number) => {
       ),
     onSettled: () => queryClient.invalidateQueries({ queryKey: MUTUALS_KEY }),
   });
+};
+
+// A new player who came from someone's link follows them, and they follow
+// back. Returns that player's id once done.
+export const useFollowInviter = () => {
+  const queryClient = useQueryClient();
+  const { data } = useProfile();
+  const [inviterId, setInviterId] = useState<number | null>(null);
+  useEffect(() => {
+    if (!data) return;
+    captureInviter();
+    const id = takeInviter();
+    if (id === null || data.chosen || id === data.id) return;
+    request<null>(
+      `/api/remorse-chess/players/${id}`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ type: 'follow', invited: true }),
+      },
+      null,
+    )
+      .then(() => {
+        setInviterId(id);
+        queryClient.invalidateQueries({ queryKey: MUTUALS_KEY });
+      })
+      .catch(() => undefined);
+  }, [data, queryClient]);
+  return inviterId;
 };
 
 // Players by name; with no query, people you've played or who follow you

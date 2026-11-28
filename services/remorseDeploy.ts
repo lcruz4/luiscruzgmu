@@ -1,4 +1,4 @@
-import { isDeploying } from './deployStatus';
+import { deployStatus } from './deployStatus';
 import { logger } from './logger';
 import { ensurePlayer, remorsePool } from './remorseDb';
 import { notifyDeployDone } from './remorsePush';
@@ -25,7 +25,8 @@ export const isDeployWaiter = async (email: string) => {
   return Boolean(rowCount);
 };
 
-// Once no deploy is running, pushes to everyone waiting on one. The deploy
+// Once the status confirms no deploy is running, pushes to everyone waiting
+// on one; an unreadable status (common mid-deploy) isn't a yes. The deploy
 // restarts the server, so the new one sends what the old one couldn't.
 const notifyWaiters = async () => {
   const waiting = await remorsePool.query(
@@ -33,7 +34,7 @@ const notifyWaiters = async () => {
      FROM deploy_waiters
      LIMIT 1`,
   );
-  if (!waiting.rowCount || (await isDeploying())) return;
+  if (!waiting.rowCount || (await deployStatus()) !== false) return;
   const { rows } = await remorsePool.query<{ email: string }>(
     `DELETE FROM deploy_waiters
      RETURNING email`,

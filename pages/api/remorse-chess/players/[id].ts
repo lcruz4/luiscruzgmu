@@ -3,6 +3,7 @@ import { logger } from '@/services/logger';
 import { remorseRoute } from '@/services/remorseApi';
 import {
   answerBalanceSuggestion,
+  followBackInvitee,
   getPlayer,
   getProfile,
   setFollowing,
@@ -10,7 +11,8 @@ import {
 import { notifyFollow } from '@/services/remorsePush';
 
 // GET: the player's page. POST { type: 'follow' | 'unfollow' }; a new
-// follow sends them a push. POST { type: 'balanceSuggestion', accepted }:
+// follow sends them a push. `invited: true` on a follow: you signed up from
+// their link, so they follow you back. POST { type: 'balanceSuggestion', accepted }:
 // answers the suggestion to play them balanced, so it isn't shown again.
 export default remorseRoute({
   GET: (req, email) => getPlayer(idField(req.query.id, 'id'), email),
@@ -35,6 +37,10 @@ export default remorseRoute({
       id,
       body.type === 'follow',
     );
+    // After, so their push reads as a new follow, not a follow back
+    if (body.type === 'follow' && body.invited === true) {
+      await followBackInvitee(email, id);
+    }
     if (created) {
       const me = await getProfile(email);
       notifyFollow(followee, { id: me.id, name: me.username }, mutual).catch(

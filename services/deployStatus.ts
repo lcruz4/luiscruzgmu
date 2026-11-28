@@ -9,13 +9,13 @@ const STATUS_URL = process.env.FLASK_API_URL
   : null;
 const CACHE_MS = 5_000;
 
-let cached: { deploying: boolean; at: number } | null = null;
+let cached: { deploying: boolean | null; at: number } | null = null;
 
-// Can't reach the status: assume no deploy rather than block every live game
-export const isDeploying = async () => {
+// null when the status couldn't be read
+export const deployStatus = async () => {
   if (!STATUS_URL) return false;
   if (cached && Date.now() - cached.at < CACHE_MS) return cached.deploying;
-  let deploying = false;
+  let deploying: boolean | null = null;
   try {
     const response = await fetch(STATUS_URL, {
       signal: AbortSignal.timeout(3_000),
@@ -33,6 +33,9 @@ export const isDeploying = async () => {
   cached = { deploying, at: Date.now() };
   return deploying;
 };
+
+// Can't reach the status: assume no deploy rather than block every live game
+export const isDeploying = async () => (await deployStatus()) ?? false;
 
 // A deploy waits for every running live clock, so none may start during one
 export const assertNotDeploying = async () => {

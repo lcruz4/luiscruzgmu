@@ -4,6 +4,7 @@ import { bodyOf, HttpError, idField } from '@/services/api';
 import { logger } from '@/services/logger';
 import { remorseRoute } from '@/services/remorseApi';
 import {
+  autoArchiveGames,
   countFinishedGames,
   createGame,
   createChallenge,
@@ -121,6 +122,7 @@ const getGames = async (req: NextApiRequest, email: string) => {
   if (!archived && req.query.finished !== 'true') {
     return listGames(email, 'open', null, OPEN_GAMES_LIMIT);
   }
+  await autoArchiveGames(email);
   const before =
     req.query.before === undefined ? null : idField(req.query.before, 'before');
   const [page, total] = await Promise.all([

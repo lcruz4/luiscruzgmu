@@ -112,3 +112,32 @@ export const useBadgeSync = (version: number | undefined) => {
       .catch(() => undefined);
   }, [queryClient, version]);
 };
+
+// On a game page: closes that game's notifications (tag set in
+// services/remorsePush.ts) when it's opened, updated or shown again, however
+// the player got there
+export const useClearGameNotifications = (
+  gameId: number | undefined,
+  version: number | undefined,
+) => {
+  useEffect(() => {
+    if (gameId === undefined || !('serviceWorker' in navigator)) return;
+    const clear = async () => {
+      const registration =
+        await navigator.serviceWorker.getRegistration(SW_SCOPE);
+      if (!registration) return;
+      const notifications = await registration.getNotifications({
+        tag: `remorse-${gameId}`,
+      });
+      for (const notification of notifications) notification.close();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        clear().catch(() => undefined);
+      }
+    };
+    onVisible();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [gameId, version]);
+};
