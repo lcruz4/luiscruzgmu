@@ -1,12 +1,17 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { colorName, describeEvent, resultText } from '@/lib/remorse/describe';
 import { TimeControlTag } from './TimeControls';
-import { canShare, shareInvite, shareOrCopyInvite } from '@/lib/remorse/paths';
+import {
+  canShare,
+  inviteUrl,
+  shareLink,
+  shareOrCopyLink,
+} from '@/lib/remorse/paths';
 import { pieceSrc } from '@/lib/remorse/pieceSets';
 import { cn } from '@/lib/utils';
 import type { GameEvent, GameResponse } from '@/types/remorse';
 import { Marker } from './Marker';
-import type { GameCommand } from './useGame';
+import { type GameCommand, useProfile } from './useGame';
 import { useBoardLook } from './useBoardLook';
 import { RuleIcon, ruleMentioned, ruleWords } from './RuleIcon';
 import type { TutorialKey } from '@/lib/remorse/tutorial';
@@ -186,8 +191,10 @@ export const GamePanel = ({
     : state.pieces.find((p) => p.id === state.extraMovePieceId);
   const opponentName = game.you.includes('w') ? game.blackName : game.whiteName;
 
+  const profile = useProfile();
+  const inviterId = profile.data?.id ?? null;
   const share = async (token: string) => {
-    if (!(await shareOrCopyInvite(game.id, token))) return;
+    if (!(await shareOrCopyLink(inviteUrl(game.id, token, inviterId)))) return;
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -200,7 +207,7 @@ export const GamePanel = ({
       : null;
   const autoShared = useRef(false);
   useEffect(() => {
-    if (!inviteToken || autoShared.current) return;
+    if (!inviteToken || inviterId === null || autoShared.current) return;
     autoShared.current = true;
     if (!canShare()) return;
     const key = `remorse-invite-shared-${game.id}`;
@@ -208,8 +215,8 @@ export const GamePanel = ({
       if (sessionStorage.getItem(key)) return;
       sessionStorage.setItem(key, '1');
     } catch {}
-    shareInvite(game.id, inviteToken);
-  }, [inviteToken, game.id]);
+    shareLink(inviteUrl(game.id, inviteToken, inviterId));
+  }, [inviteToken, inviterId, game.id]);
 
   const status = () => {
     if (revealing) {

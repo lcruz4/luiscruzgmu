@@ -25,7 +25,7 @@ import type {
   PlayerStats,
   Trauma,
 } from '@/types/remorse';
-import type { PlayerIcon } from '@/lib/remorse/icons';
+import { type PlayerIcon, randomIcon } from '@/lib/remorse/icons';
 import type { BoardThemeId } from '@/lib/remorse/boardThemes';
 import type { PieceSetId } from '@/lib/remorse/pieceSets';
 import { isTutorialKey, type TutorialKey } from '@/lib/remorse/tutorial';
@@ -145,10 +145,10 @@ export const ensurePlayer = async (
   email: string,
 ) => {
   await client.query(
-    `INSERT INTO players (email)
-     VALUES ($1)
+    `INSERT INTO players (email, icon)
+     VALUES ($1, $2)
      ON CONFLICT DO NOTHING`,
-    [email],
+    [email, randomIcon()],
   );
 };
 
