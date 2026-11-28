@@ -105,6 +105,16 @@ export const useFinishedGames = (archived: boolean) =>
     refetchOnMount: 'always',
   });
 
+// Players active in the last couple of minutes; count is null when the
+// server can't tell
+export const useOnlineCount = () =>
+  useQuery({
+    queryKey: ['remorse-chess', 'online'],
+    queryFn: () =>
+      request<{ count: number | null }>('/api/remorse-chess/online'),
+    refetchInterval: 30_000,
+  });
+
 const PROFILE_KEY = ['remorse-chess', 'profile'];
 
 // chosen: they've picked a name, or kept the default when asked

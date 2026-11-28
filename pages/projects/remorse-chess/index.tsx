@@ -45,6 +45,7 @@ import {
   useFinishedGames,
   useMutuals,
   useNewFollowers,
+  useOnlineCount,
   useAnswerFollower,
   useGames,
   useProfile,
@@ -757,6 +758,19 @@ const LoadMore = ({
   );
 };
 
+// Hidden until counted, and when the server can't count
+const OnlineCount = () => {
+  const online = useOnlineCount();
+  const count = online.data?.count;
+  if (!count) return null;
+  return (
+    <span className='flex items-center gap-1.5 text-sm font-normal text-[#a29e96] tabular-nums'>
+      <span className='size-2 rounded-full bg-[#5cb85c] shadow-[0_0_6px_#5cb85c]' />
+      {count} online
+    </span>
+  );
+};
+
 type BalanceMode = 'challenge' | 'online' | 'local';
 
 // Each card's balance switch, remembered on this device. Before the switches
@@ -910,7 +924,10 @@ const LobbyPage = ({ email }: { email: string }) => {
               ✎ Edit
             </Link>
           </div>
-          <h2 className={h2}>New game</h2>
+          <h2 className={cn(h2, 'flex items-center justify-between gap-3')}>
+            New game
+            <OnlineCount />
+          </h2>
           <TimeControlChips
             value={timeControl}
             onChange={setTimeControl}
