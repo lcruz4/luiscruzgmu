@@ -6,7 +6,11 @@ import {
   DefaultActions,
   RemorseLayout,
 } from '@/components/remorse-chess/RemorseLayout';
-import { useFollow, usePlayerSearch } from '@/components/remorse-chess/useGame';
+import {
+  useFollow,
+  useFollowing,
+  usePlayerSearch,
+} from '@/components/remorse-chess/useGame';
 import {
   buttonSm,
   ghostButton,
@@ -85,6 +89,7 @@ const FindPlayersPage = () => {
   const [query, setQuery] = useState('');
   const term = useDebounced(query.trim(), 250);
   const search = usePlayerSearch(term);
+  const following = useFollowing();
   const players = search.data ?? [];
 
   return (
@@ -172,6 +177,34 @@ const FindPlayersPage = () => {
             </p>
           )}
         </section>
+        {!term && (
+          <section>
+            <h2 className={h2}>
+              Following
+              {following.data && (
+                <span className='ml-2 text-base font-normal text-[#a29e96] tabular-nums'>
+                  {following.data.length}
+                </span>
+              )}
+            </h2>
+            {following.isError && (
+              <p className='text-sm text-red-300'>{following.error.message}</p>
+            )}
+            {following.isPending && (
+              <div className='h-[60px] animate-pulse rounded-xl bg-[#262421]' />
+            )}
+            {following.data && following.data.length > 0 && (
+              <ul className='flex flex-col gap-2'>
+                {following.data.map((player) => (
+                  <PlayerRow key={player.id} player={player} />
+                ))}
+              </ul>
+            )}
+            {following.data?.length === 0 && (
+              <p className={muted}>You’re not following anyone yet.</p>
+            )}
+          </section>
+        )}
       </div>
     </RemorseLayout>
   );

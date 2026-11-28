@@ -1888,6 +1888,25 @@ export const searchPlayers = async (
   return rows;
 };
 
+// Everyone you follow, friends (they follow back) first, then by name
+export const listFollowing = async (email: string): Promise<PlayerMatch[]> => {
+  const { rows } = await remorsePool.query<PlayerMatch>(
+    `SELECT p.id, COALESCE(p.username, split_part(p.email, '@', 1)) AS name, p.icon,
+            true AS following,
+            EXISTS (
+              SELECT 1
+              FROM follows back
+              WHERE back.follower_email = p.email AND back.followee_email = $1
+            ) AS "followsYou"
+     FROM follows f
+     JOIN players p ON p.email = f.followee_email
+     WHERE f.follower_email = $1
+     ORDER BY "followsYou" DESC, lower(COALESCE(p.username, split_part(p.email, '@', 1)))`,
+    [email],
+  );
+  return rows;
+};
+
 export const appStorePledges = async (email: string) => {
   const { rows } = await remorsePool.query<{ count: number; clicks: number }>(
     `SELECT count(*)::int AS count,

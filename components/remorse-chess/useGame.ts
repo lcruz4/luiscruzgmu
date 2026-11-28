@@ -286,6 +286,14 @@ export const usePlayerSearch = (query: string) =>
     placeholderData: keepPreviousData,
   });
 
+// Everyone you follow
+export const useFollowing = () =>
+  useQuery({
+    queryKey: ['remorse-chess', 'following'],
+    queryFn: () =>
+      request<PlayerMatch[]>('/api/remorse-chess/players?following=true'),
+  });
+
 const NEW_FOLLOWERS_KEY = ['remorse-chess', 'new-followers'];
 
 export const useNewFollowers = () =>
