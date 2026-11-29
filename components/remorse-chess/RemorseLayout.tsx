@@ -11,6 +11,7 @@ import {
   captureInviter,
   FIND_PLAYERS_PATH,
   friendInviteUrl,
+  LEADERBOARD_PATH,
   shareOrCopyLink,
   TUTORIAL_PATH,
 } from '@/lib/remorse/paths';
@@ -74,6 +75,9 @@ export const DefaultActions = () => {
       </Link>
       <Link href={FIND_PLAYERS_PATH} className={navItem} onClick={closeMenu}>
         Find players
+      </Link>
+      <Link href={LEADERBOARD_PATH} className={navItem} onClick={closeMenu}>
+        Leaderboard
       </Link>
       <button type='button' className={navItem} onClick={inviteFriend}>
         {copied ? 'Link copied' : 'Invite a friend'}

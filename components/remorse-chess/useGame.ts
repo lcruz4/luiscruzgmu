@@ -21,6 +21,7 @@ import type {
   FinishedGamesPage,
   GameResponse,
   GameSummary,
+  Leaderboard,
   MoveAction,
   NewFollower,
   PlayerMatch,
@@ -313,6 +314,12 @@ export const usePlayerSearch = (query: string) =>
         `/api/remorse-chess/players?q=${encodeURIComponent(query)}`,
       ),
     placeholderData: keepPreviousData,
+  });
+
+export const useLeaderboard = () =>
+  useQuery({
+    queryKey: ['remorse-chess', 'leaderboard'],
+    queryFn: () => request<Leaderboard>('/api/remorse-chess/leaderboard'),
   });
 
 // Everyone you follow
