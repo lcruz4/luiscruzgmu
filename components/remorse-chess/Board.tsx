@@ -210,6 +210,8 @@ export const Board = ({
     seen.current = { state, count: steps.length };
     const board = boardRef.current;
     const fx = fxRef.current;
+    // Stepping back through the moves snaps to the earlier position
+    if (last && steps.length < last.count) stopAnimation.current?.();
     if (!last || steps.length <= last.count || !board || !fx) return;
     stopAnimation.current?.();
     onAnimating(last.count);

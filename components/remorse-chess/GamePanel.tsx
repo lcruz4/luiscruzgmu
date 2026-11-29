@@ -142,7 +142,6 @@ interface GamePanelProps {
   error: string | null;
   busy: boolean;
   onCommand: (command: GameCommand) => void;
-  onFlip: () => void;
   // opens the rules dialog on a slide
   onRules: (slide: TutorialKey) => void;
   // balanced: switch modes from this game's; undefined keeps it
@@ -152,6 +151,10 @@ interface GamePanelProps {
   cancelPending: boolean;
   // the token from the invite link this page was opened with
   invite: string | null;
+  // the step the board is showing while stepping back; null: the latest
+  viewStep: number | null;
+  // shows the board as of a step
+  onView: (step: number) => void;
 }
 
 export const GamePanel = ({
@@ -160,16 +163,16 @@ export const GamePanel = ({
   error,
   busy,
   onCommand,
-  onFlip,
   onRules,
   onRematch,
   rematchPending,
   onCancel,
   cancelPending,
   invite,
+  viewStep,
+  onView,
 }: GamePanelProps) => {
   const [copied, setCopied] = useState(false);
-  const [confirmResign, setConfirmResign] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const { pieceSet } = useBoardLook();
   const { state } = game;
@@ -177,14 +180,6 @@ export const GamePanel = ({
   const seatOpen = online && (!game.whiteEmail || !game.blackEmail);
   const revealing = hiddenFrom !== null;
   const yourTurn = game.you.includes(state.turn) && !state.winner;
-  const started =
-    !state.winner &&
-    game.you.length > 0 &&
-    Boolean(game.whiteEmail && game.blackEmail);
-  // Before your first move you can call the game off instead
-  const canAbort =
-    started && !game.steps.some((step) => game.you.includes(step.color));
-  const canResign = !revealing && started && !canAbort;
   const steps = revealing ? game.steps.slice(0, hiddenFrom) : game.steps;
   const psychopath = revealing
     ? undefined
@@ -526,73 +521,6 @@ export const GamePanel = ({
         </StatusCard>
       )}
 
-      {canResign && confirmResign && (
-        <StatusCard
-          tone='red'
-          title={
-            online
-              ? 'Resign this game?'
-              : `Resign for ${colorName(state.turn).toLowerCase()}?`
-          }
-          text='It can’t be undone.'
-        >
-          <div className='flex gap-2'>
-            <button
-              type='button'
-              className={danger}
-              disabled={busy}
-              onClick={() => {
-                setConfirmResign(false);
-                onCommand({ type: 'resign' });
-              }}
-            >
-              Yes, resign
-            </button>
-            <button
-              type='button'
-              className={ghost}
-              onClick={() => setConfirmResign(false)}
-            >
-              Keep playing
-            </button>
-          </div>
-        </StatusCard>
-      )}
-
-      <div className='flex flex-wrap gap-2'>
-        <button type='button' className={ghost} onClick={onFlip}>
-          ⇅ Flip board
-        </button>
-        <button
-          type='button'
-          className={ghost}
-          onClick={() => onRules('intro')}
-        >
-          ? Rules
-        </button>
-        {canAbort && (
-          <button
-            type='button'
-            className={ghost}
-            disabled={cancelPending}
-            onClick={onCancel}
-            title='Call the game off before your first move. It won’t count.'
-          >
-            ✕ Abort
-          </button>
-        )}
-        {canResign && !confirmResign && (
-          <button
-            type='button'
-            className={ghost}
-            disabled={busy}
-            onClick={() => setConfirmResign(true)}
-          >
-            ⚑ Resign
-          </button>
-        )}
-      </div>
-
       <section className='flex min-h-0 flex-col rounded-xl bg-[#262421] p-3.5'>
         <div className='mb-2 flex items-baseline justify-between'>
           <h2 className='font-semibold text-white'>Moves</h2>
@@ -610,7 +538,14 @@ export const GamePanel = ({
           {[...steps].reverse().map((step) => (
             <li
               key={step.step}
-              className='flex gap-2.5 border-t border-[#3a3733] py-2 first:border-t-0'
+              onClick={() => onView(step.step)}
+              className={cn(
+                '-mx-1.5 flex cursor-pointer gap-2.5 rounded-md border-t border-[#3a3733] px-1.5 py-2 first:border-t-0 hover:bg-[#302d29]',
+                viewStep !== null &&
+                  (step.step === viewStep
+                    ? 'bg-[#3a3733] hover:bg-[#3a3733]'
+                    : step.step > viewStep && 'opacity-45'),
+              )}
             >
               <span
                 className={cn(

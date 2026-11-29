@@ -759,6 +759,24 @@ const lockGame = async (client: PoolClient, id: number) => {
   return rows[0];
 };
 
+// The board before the first step and after each one: index n is after step n
+export const gameStates = async (id: number): Promise<GameState[]> => {
+  const { rows } = await remorsePool.query<{ states: GameState[] | null }>(
+    `SELECT jsonb_build_array(g.initial_state) || COALESCE(
+              (SELECT jsonb_agg(s.state_after ORDER BY s.step)
+               FROM game_steps s
+               WHERE s.game_id = g.id),
+              '[]'
+            ) AS states
+     FROM games g
+     WHERE g.id = $1`,
+    [id],
+  );
+  const states = rows[0]?.states;
+  if (!states) throw new HttpError(404, 'Game not found');
+  return states;
+};
+
 const lastStep = async (client: PoolClient | Pool, id: number) => {
   const { rows } = await client.query<{
     step: number;
