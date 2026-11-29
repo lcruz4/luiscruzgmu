@@ -265,3 +265,17 @@ export interface BalanceSuggestion {
   wins: number;
   losses: number;
 }
+
+// A player on the leaderboard; games and the record: rated games in that
+// category
+export interface LeaderboardEntry extends PlayerRef {
+  rank: number;
+  rating: number;
+  games: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  you: boolean;
+}
+
+export type Leaderboard = Record<TimeCategory, LeaderboardEntry[]>;

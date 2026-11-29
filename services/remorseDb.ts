@@ -18,6 +18,8 @@ import type {
   GameState,
   GameStep,
   GameSummary,
+  Leaderboard,
+  LeaderboardEntry,
   NewFollower,
   PlayerPage,
   PlayerMatch,
@@ -755,6 +757,24 @@ const lockGame = async (client: PoolClient, id: number) => {
   );
   if (!rows[0]) throw new HttpError(404, 'Game not found');
   return rows[0];
+};
+
+// The board before the first step and after each one: index n is after step n
+export const gameStates = async (id: number): Promise<GameState[]> => {
+  const { rows } = await remorsePool.query<{ states: GameState[] | null }>(
+    `SELECT jsonb_build_array(g.initial_state) || COALESCE(
+              (SELECT jsonb_agg(s.state_after ORDER BY s.step)
+               FROM game_steps s
+               WHERE s.game_id = g.id),
+              '[]'
+            ) AS states
+     FROM games g
+     WHERE g.id = $1`,
+    [id],
+  );
+  const states = rows[0]?.states;
+  if (!states) throw new HttpError(404, 'Game not found');
+  return states;
 };
 
 const lastStep = async (client: PoolClient | Pool, id: number) => {
@@ -1946,6 +1966,44 @@ export const listFollowing = async (email: string): Promise<PlayerMatch[]> => {
     [email],
   );
   return rows;
+};
+
+// Players with a rated game in each category, best first. Past the top
+// LEADERBOARD_SIZE only the viewer's own row is kept.
+const LEADERBOARD_SIZE = 50;
+
+export const leaderboard = async (email: string): Promise<Leaderboard> => {
+  const { rows } = await remorsePool.query<
+    LeaderboardEntry & { category: TimeCategory }
+  >(
+    `SELECT *
+     FROM (
+       SELECT r.category, p.id,
+              COALESCE(p.username, split_part(p.email, '@', 1)) AS name, p.icon,
+              round(r.rating)::int AS rating,
+              (rank() OVER (PARTITION BY r.category ORDER BY r.rating DESC))::int AS rank,
+              count(*)::int AS games,
+              (count(*) FILTER (
+                WHERE g.state->>'winner' = CASE WHEN g.white_email = p.email THEN 'w' ELSE 'b' END
+              ))::int AS wins,
+              (count(*) FILTER (
+                WHERE g.state->>'winner' = CASE WHEN g.white_email = p.email THEN 'b' ELSE 'w' END
+              ))::int AS losses,
+              (count(*) FILTER (WHERE g.state->>'winner' = 'draw'))::int AS draws,
+              p.email = $1 AS you
+       FROM player_ratings r
+       JOIN players p ON p.email = r.email
+       JOIN rating_changes rc ON rc.email = r.email
+       JOIN games g ON g.id = rc.game_id AND g.category = r.category
+       GROUP BY r.category, r.rating, p.email
+     ) ranked
+     WHERE rank <= $2 OR you
+     ORDER BY rank, lower(name)`,
+    [email, LEADERBOARD_SIZE],
+  );
+  const board: Leaderboard = { bullet: [], blitz: [], rapid: [], daily: [] };
+  for (const { category, ...entry } of rows) board[category].push(entry);
+  return board;
 };
 
 export const appStorePledges = async (email: string) => {

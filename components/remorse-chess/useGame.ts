@@ -20,7 +20,9 @@ import type {
   Color,
   FinishedGamesPage,
   GameResponse,
+  GameState,
   GameSummary,
+  Leaderboard,
   MoveAction,
   NewFollower,
   PlayerMatch,
@@ -315,6 +317,12 @@ export const usePlayerSearch = (query: string) =>
     placeholderData: keepPreviousData,
   });
 
+export const useLeaderboard = () =>
+  useQuery({
+    queryKey: ['remorse-chess', 'leaderboard'],
+    queryFn: () => request<Leaderboard>('/api/remorse-chess/leaderboard'),
+  });
+
 // Everyone you follow
 export const useFollowing = () =>
   useQuery({
@@ -497,6 +505,13 @@ const useLiveGame = (
 // backstop (or every 2s while the stream is down). Polls send the version it
 // has so an unchanged game costs the server little; every command answers
 // with the new game, and a stale version (409) refetches.
+// Every position of a game, index n after step n; count: its steps so far
+export const gameStatesQuery = (id: number, count: number) => ({
+  queryKey: ['remorse-chess', 'game-states', id, count],
+  queryFn: () => request<GameState[]>(`${API}/${id}/states`),
+  staleTime: Infinity,
+});
+
 export const useGame = (id: number | undefined) => {
   const queryClient = useQueryClient();
   const key = ['remorse-chess', 'game', id];

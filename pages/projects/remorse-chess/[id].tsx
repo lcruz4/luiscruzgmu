@@ -1,3 +1,8 @@
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCallback, useEffect, useState } from 'react';
@@ -5,6 +10,7 @@ import { BalanceSuggestionDialog } from '@/components/remorse-chess/Balance';
 import { Board } from '@/components/remorse-chess/Board';
 import { useClocks } from '@/components/remorse-chess/Clock';
 import { GamePanel } from '@/components/remorse-chess/GamePanel';
+import { GameToolbar } from '@/components/remorse-chess/GameToolbar';
 import { RemorseLayout } from '@/components/remorse-chess/RemorseLayout';
 import { PlayerStrip } from '@/components/remorse-chess/PlayerStrip';
 import {
@@ -14,6 +20,7 @@ import {
 import { RulesDialog } from '@/components/remorse-chess/RulesDialog';
 import { UsernamePrompt } from '@/components/remorse-chess/UsernamePrompt';
 import {
+  gameStatesQuery,
   useCancelGame,
   inlineError,
   useCreateGame,
@@ -30,10 +37,10 @@ import { gamePath } from '@/lib/remorse/paths';
 import { isLive } from '@/lib/remorse/timeControls';
 import type { TutorialKey } from '@/lib/remorse/tutorial';
 import { requireLogin } from '@/services/auth';
-import type { Color, GameResponse } from '@/types/remorse';
+import type { Color, GameStep } from '@/types/remorse';
 
-const lastMoveOf = (game: GameResponse) => {
-  for (const event of game.steps.at(-1)?.events ?? []) {
+const lastMoveOf = (steps: GameStep[]) => {
+  for (const event of steps.at(-1)?.events ?? []) {
     if (event.type === 'move') return { from: event.from, to: event.to };
   }
   return null;
@@ -57,6 +64,46 @@ const GamePage = () => {
   const { mutate } = mutation;
   const flag = useCallback(() => mutate({ type: 'flag' }), [mutate]);
   const clocks = useClocks(game, flag);
+
+  // Stepping back through the moves: the step the board shows, null for the
+  // latest. A jump of more than one step remounts the board so it snaps.
+  const queryClient = useQueryClient();
+  const [view, setView] = useState<number | null>(null);
+  const [boardKey, setBoardKey] = useState(0);
+  const stepCount = game?.steps.length ?? 0;
+  const states = useQuery({
+    ...gameStatesQuery(id ?? 0, stepCount),
+    enabled: id !== undefined && view !== null,
+    placeholderData: keepPreviousData,
+  });
+  const shown = view ?? stepCount;
+  const goTo = useCallback(
+    async (target: number) => {
+      if (id === undefined) return;
+      const next = Math.max(0, Math.min(stepCount, target));
+      if (next === shown) return;
+      if (next < stepCount) {
+        await queryClient.ensureQueryData(gameStatesQuery(id, stepCount));
+      }
+      if (Math.abs(next - shown) !== 1) setBoardKey((key) => key + 1);
+      setView(next === stepCount ? null : next);
+    },
+    [id, stepCount, shown, queryClient],
+  );
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest('input, textarea, select, [role=dialog]')
+      )
+        return;
+      if (event.key === 'ArrowLeft') goTo(shown - 1);
+      else if (event.key === 'ArrowRight') goTo(shown + 1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [goTo, shown]);
+  const noop = useCallback(() => {}, []);
 
   const profile = useProfile();
   const markSeen = useMarkTutorialSeen();
@@ -117,7 +164,7 @@ const GamePage = () => {
           </p>
         ) : (
           <div className='mx-auto flex max-w-[1060px] flex-col items-center gap-5 pt-9 lg:flex-row lg:items-start lg:justify-center'>
-            <div className='aspect-square w-full max-w-[min(640px,calc(100dvh-250px))] animate-pulse rounded-2xl bg-[#262421]' />
+            <div className='aspect-square w-full max-w-[min(640px,calc(100dvh-300px))] animate-pulse rounded-2xl bg-[#262421]' />
             <div className='h-40 w-full animate-pulse rounded-xl bg-[#262421] lg:w-[340px]' />
           </div>
         )}
@@ -127,7 +174,12 @@ const GamePage = () => {
 
   // Black sits at the bottom for the black player
   const blackSeat = game.you.length === 1 && game.you[0] === 'b';
+  const viewState = view === null ? undefined : states.data?.[view];
+  const reviewing = viewState !== undefined;
+  const boardSteps = reviewing ? game.steps.slice(0, shown) : game.steps;
+
   const canMove =
+    !reviewing &&
     game.you.includes(game.state.turn) &&
     !game.state.winner &&
     !mutation.isPending;
@@ -137,6 +189,11 @@ const GamePage = () => {
   const settled = hiddenFrom === null && !game.state.winner;
   const toMove = (color: Color) => settled && game.state.turn === color;
   const check = settled && inCheck(game.state, game.state.turn);
+
+  const abort = () =>
+    cancel.mutate(game.id, {
+      onSuccess: () => router.push('/projects/remorse-chess'),
+    });
 
   const yourMove =
     game.mode === 'online' &&
@@ -164,7 +221,7 @@ const GamePage = () => {
           ← Your games
         </Link>
         <div className='flex flex-col items-center gap-5 lg:flex-row lg:items-start lg:justify-center'>
-          <div className='w-full max-w-[min(640px,calc(100dvh-250px))] min-w-[min(100%,320px)]'>
+          <div className='w-full max-w-[min(640px,calc(100dvh-300px))] min-w-[min(100%,320px)]'>
             <PlayerStrip
               game={game}
               color={topColor}
@@ -175,18 +232,19 @@ const GamePage = () => {
             {/* Phones: the board runs edge to edge, past the page padding */}
             <div className='rounded-2xl border border-[#3a3733] bg-[#262421] p-1.5 shadow-[0_10px_30px_rgba(0,0,0,.45)] max-sm:-mx-4 max-sm:rounded-none max-sm:border-0 max-sm:p-0 max-sm:shadow-none'>
               <Board
-                state={game.state}
-                steps={game.steps}
-                onAnimating={handleAnimating}
+                key={boardKey}
+                state={viewState ?? game.state}
+                steps={boardSteps}
+                onAnimating={reviewing ? noop : handleAnimating}
                 flipped={flipped}
                 canMove={canMove}
                 premoveColor={
-                  game.mode === 'online' && game.you.length === 1
+                  !reviewing && game.mode === 'online' && game.you.length === 1
                     ? game.you[0]
                     : null
                 }
                 dice={!isLive(game.timeControl)}
-                lastMove={lastMoveOf(game)}
+                lastMove={lastMoveOf(boardSteps)}
                 onMove={(from, to, promotion) =>
                   mutation.mutate({ type: 'move', from, to, promotion })
                 }
@@ -212,6 +270,20 @@ const GamePage = () => {
               inCheck={check}
               clock={clocks[opponent(topColor)]}
             />
+            <GameToolbar
+              game={game}
+              hiddenFrom={hiddenFrom}
+              busy={mutation.isPending}
+              cancelPending={cancel.isPending}
+              canBack={shown > 0}
+              canForward={view !== null}
+              onBack={() => goTo(shown - 1)}
+              onForward={() => goTo(shown + 1)}
+              onFlip={() => setFlip(!flip)}
+              onRules={() => setRulesSlide('intro')}
+              onResign={() => mutation.mutate({ type: 'resign' })}
+              onAbort={abort}
+            />
           </div>
           <GamePanel
             game={game}
@@ -226,16 +298,13 @@ const GamePage = () => {
             onCommand={(command) => {
               mutation.mutate(command);
             }}
-            onFlip={() => setFlip(!flip)}
             onRules={setRulesSlide}
+            viewStep={reviewing ? view : null}
+            onView={goTo}
             rematchPending={rematch.isPending}
             cancelPending={cancel.isPending}
             invite={invite}
-            onCancel={() =>
-              cancel.mutate(game.id, {
-                onSuccess: () => router.push('/projects/remorse-chess'),
-              })
-            }
+            onCancel={abort}
             onRematch={(balanced) =>
               rematch.mutate(
                 { rematchOf: game.id, balanced },
