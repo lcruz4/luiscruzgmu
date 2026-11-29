@@ -63,7 +63,11 @@ const LogLine = ({
         type='button'
         title='Show this rule'
         className='inline cursor-pointer rounded underline decoration-dotted underline-offset-2 hover:bg-white/10 hover:decoration-solid'
-        onClick={() => onRules(rule)}
+        onClick={(event) => {
+          // The move row underneath jumps the board on a click
+          event.stopPropagation();
+          onRules(rule);
+        }}
       >
         <RuleIcon
           rule={rule}
