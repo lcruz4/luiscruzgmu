@@ -6,9 +6,18 @@ import {
 } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import type { RangeKey, TimeClassKey } from '@/lib/chess-games/filters';
-import type { ChessGamesResponse, Opponent } from '@/types/chessGames';
+import type {
+  ChessGamesResponse,
+  CurrentRatings,
+  Opponent,
+} from '@/types/chessGames';
 
 const GAMES_KEY = ['chess-games'];
+
+export interface RatingRange {
+  min: number;
+  max: number;
+}
 
 export interface GameFilters {
   // null for everyone
@@ -23,9 +32,13 @@ const getJson = async <T>(url: string): Promise<T> => {
   return response.json();
 };
 
-export const useChessGames = (filters: GameFilters, page: number) =>
+export const useChessGames = (
+  filters: GameFilters,
+  opponentRating: RatingRange | null,
+  page: number,
+) =>
   useQuery({
-    queryKey: [...GAMES_KEY, 'list', filters, page],
+    queryKey: [...GAMES_KEY, 'list', filters, opponentRating, page],
     queryFn: () => {
       const { opponent, range, timeClass } = filters;
       const params = new URLSearchParams({
@@ -33,10 +46,20 @@ export const useChessGames = (filters: GameFilters, page: number) =>
         timeClass,
         page: String(page),
         ...(opponent && { opponent }),
+        ...(opponentRating && {
+          minRating: String(opponentRating.min),
+          maxRating: String(opponentRating.max),
+        }),
       });
       return getJson<ChessGamesResponse>(`/api/chess-games?${params}`);
     },
     placeholderData: keepPreviousData,
+  });
+
+export const useCurrentRatings = () =>
+  useQuery({
+    queryKey: [...GAMES_KEY, 'ratings'],
+    queryFn: () => getJson<CurrentRatings>('/api/chess-games/ratings'),
   });
 
 export const useOpponents = (search: string) =>

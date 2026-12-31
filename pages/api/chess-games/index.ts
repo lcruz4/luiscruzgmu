@@ -1,6 +1,6 @@
 import type { NextApiRequest } from 'next';
 import { PAGE_SIZE, RANGES, TIME_CLASSES } from '@/lib/chess-games/filters';
-import { HttpError, idField } from '@/services/api';
+import { HttpError, idField, intField } from '@/services/api';
 import { publicRoute } from '@/services/chessGamesApi';
 import { chessGamesPool } from '@/services/chessGamesDb';
 import type {
@@ -24,8 +24,12 @@ const optionField = <T extends { key: string }>(
   return option;
 };
 
+const ratingField = (value: unknown, name: string) =>
+  value === undefined ? null : intField(value, name, 0, 100_000);
+
 // ?range= is a RANGES key, ?timeClass= a TIME_CLASSES key, ?page= starts at 1;
-// ?opponent= narrows to one chess.com username
+// ?opponent= narrows to one chess.com username, ?minRating= and ?maxRating= to
+// opponents rated in that range (inclusive) at the time of the game
 const getGames = async (req: NextApiRequest): Promise<ChessGamesResponse> => {
   const { interval } = optionField(RANGES, req.query.range, 'range');
   const { key: timeClass } = optionField(
@@ -42,6 +46,8 @@ const getGames = async (req: NextApiRequest): Promise<ChessGamesResponse> => {
     interval,
     opponent ?? null,
     timeClass === 'all' ? null : timeClass,
+    ratingField(req.query.minRating, 'minRating'),
+    ratingField(req.query.maxRating, 'maxRating'),
   ];
 
   const [{ rows: games }, { rows: counts }] = await Promise.all([
@@ -56,8 +62,10 @@ const getGames = async (req: NextApiRequest): Promise<ChessGamesResponse> => {
        WHERE ($1::interval IS NULL OR g.ended_at >= now() - $1::interval)
          AND ($2::text IS NULL OR lower(o.username) = lower($2))
          AND ($3::text IS NULL OR g.time_class = $3)
+         AND ($4::int IS NULL OR g.opponent_rating >= $4)
+         AND ($5::int IS NULL OR g.opponent_rating <= $5)
        ORDER BY g.ended_at DESC, g.uuid
-       LIMIT $4 OFFSET ($5::bigint - 1) * $4`,
+       LIMIT $6 OFFSET ($7::bigint - 1) * $6`,
       [...filters, PAGE_SIZE, page],
     ),
     chessGamesPool.query<{ result: GameResult; count: number }>(
@@ -67,6 +75,8 @@ const getGames = async (req: NextApiRequest): Promise<ChessGamesResponse> => {
        WHERE ($1::interval IS NULL OR g.ended_at >= now() - $1::interval)
          AND ($2::text IS NULL OR lower(o.username) = lower($2))
          AND ($3::text IS NULL OR g.time_class = $3)
+         AND ($4::int IS NULL OR g.opponent_rating >= $4)
+         AND ($5::int IS NULL OR g.opponent_rating <= $5)
        GROUP BY g.result`,
       filters,
     ),

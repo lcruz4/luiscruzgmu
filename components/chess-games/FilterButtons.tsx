@@ -7,7 +7,8 @@ export const FilterButtons = <T extends string>({
   onChange,
 }: {
   label: string;
-  options: readonly { key: T; label: string }[];
+  // `detail` shows dimmed after the label
+  options: readonly { key: T; label: string; detail?: number }[];
   value: T;
   onChange: (value: T) => void;
 }) => (
@@ -26,6 +27,11 @@ export const FilterButtons = <T extends string>({
         )}
       >
         {option.label}
+        {option.detail !== undefined && (
+          <span className='ml-1.5 text-gray-300 tabular-nums'>
+            {option.detail}
+          </span>
+        )}
       </button>
     ))}
   </div>

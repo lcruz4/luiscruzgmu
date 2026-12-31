@@ -28,3 +28,6 @@ export interface Opponent {
   username: string;
   games: number;
 }
+
+// By time class; one I've never played is missing
+export type CurrentRatings = Partial<Record<string, number>>;
