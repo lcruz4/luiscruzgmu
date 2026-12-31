@@ -19,6 +19,7 @@ export const GamesTable = ({ games }: { games: ChessGame[] }) => (
       <thead className='bg-gray-800 text-gray-400'>
         <tr>
           <th className='px-4 py-2 font-medium'>Result</th>
+          <th className='px-4 py-2 font-medium'>Opponent</th>
           <th className='px-4 py-2 font-medium'>Date</th>
           <th className='px-4 py-2 font-medium'>Color</th>
           <th className='px-4 py-2 font-medium'>Time</th>
@@ -38,6 +39,7 @@ export const GamesTable = ({ games }: { games: ChessGame[] }) => (
               </span>{' '}
               <span className='text-gray-400'>{game.termination}</span>
             </td>
+            <td className='px-4 py-2'>{game.opponent}</td>
             <td className='px-4 py-2'>{formatDate(game.endedAt)}</td>
             <td className='px-4 py-2 capitalize'>{game.color}</td>
             <td className='px-4 py-2 capitalize'>{game.timeClass}</td>

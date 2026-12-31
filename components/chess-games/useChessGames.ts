@@ -1,26 +1,52 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useEffect } from 'react';
-import type { RangeKey } from '@/lib/chess-games/ranges';
-import type { ChessGame, ChessGamesResponse } from '@/types/chessGames';
+import type { RangeKey, TimeClassKey } from '@/lib/chess-games/filters';
+import type { ChessGamesResponse, Opponent } from '@/types/chessGames';
 
 const GAMES_KEY = ['chess-games'];
 
-const fetchGames = async (
-  opponent: string,
-  range: RangeKey,
-): Promise<ChessGame[]> => {
-  const response = await fetch(
-    `/api/chess-games?${new URLSearchParams({ opponent, range })}`,
-  );
-  if (!response.ok) throw new Error(`GET games failed: ${response.status}`);
-  const { games }: ChessGamesResponse = await response.json();
-  return games;
+export interface GameFilters {
+  // null for everyone
+  opponent: string | null;
+  range: RangeKey;
+  timeClass: TimeClassKey;
+}
+
+const getJson = async <T>(url: string): Promise<T> => {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`GET ${url} failed: ${response.status}`);
+  return response.json();
 };
 
-export const useChessGames = (opponent: string, range: RangeKey) =>
+export const useChessGames = (filters: GameFilters, page: number) =>
   useQuery({
-    queryKey: [...GAMES_KEY, opponent, range],
-    queryFn: () => fetchGames(opponent, range),
+    queryKey: [...GAMES_KEY, 'list', filters, page],
+    queryFn: () => {
+      const { opponent, range, timeClass } = filters;
+      const params = new URLSearchParams({
+        range,
+        timeClass,
+        page: String(page),
+        ...(opponent && { opponent }),
+      });
+      return getJson<ChessGamesResponse>(`/api/chess-games?${params}`);
+    },
+    placeholderData: keepPreviousData,
+  });
+
+export const useOpponents = (search: string) =>
+  useQuery({
+    queryKey: [...GAMES_KEY, 'opponents', search],
+    queryFn: () =>
+      getJson<Opponent[]>(
+        `/api/chess-games/opponents?${new URLSearchParams({ q: search })}`,
+      ),
+    placeholderData: keepPreviousData,
   });
 
 // Pulls new games from chess.com when the page opens; stored games show

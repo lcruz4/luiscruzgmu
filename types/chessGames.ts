@@ -18,5 +18,13 @@ export interface ChessGame {
 }
 
 export interface ChessGamesResponse {
+  // one page, newest first
   games: ChessGame[];
+  // over every page
+  results: Record<GameResult, number>;
+}
+
+export interface Opponent {
+  username: string;
+  games: number;
 }
