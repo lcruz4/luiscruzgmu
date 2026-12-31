@@ -8,3 +8,15 @@ export const RANGES = [
 ] as const;
 
 export type RangeKey = (typeof RANGES)[number]['key'];
+
+export const TIME_CLASSES = [
+  { key: 'all', label: 'All' },
+  { key: 'daily', label: 'Daily' },
+  { key: 'rapid', label: 'Rapid' },
+  { key: 'blitz', label: 'Blitz' },
+  { key: 'bullet', label: 'Bullet' },
+] as const;
+
+export type TimeClassKey = (typeof TIME_CLASSES)[number]['key'];
+
+export const PAGE_SIZE = 50;

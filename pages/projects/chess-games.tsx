@@ -1,46 +1,107 @@
 import Head from 'next/head';
 import { useState } from 'react';
+import { FilterButtons } from '@/components/chess-games/FilterButtons';
 import { GamesTable } from '@/components/chess-games/GamesTable';
+import { OpponentPicker } from '@/components/chess-games/OpponentPicker';
+import { Pager } from '@/components/chess-games/Pager';
+import { RatingFilter } from '@/components/chess-games/RatingFilter';
 import { Summary } from '@/components/chess-games/Summary';
 import {
+  type GameFilters,
+  type RatingRange,
   useChessGames,
+  useCurrentRatings,
   useSyncGames,
 } from '@/components/chess-games/useChessGames';
-import { RANGES, type RangeKey } from '@/lib/chess-games/ranges';
+import { useDebounced } from '@/hooks/useDebounced';
+import { PAGE_SIZE, RANGES, TIME_CLASSES } from '@/lib/chess-games/filters';
 import { cn } from '@/lib/utils';
 
-const OPPONENT = 'darktwister011';
+const RATING_DEBOUNCE_MS = 300;
 
-const Games = ({ range, syncing }: { range: RangeKey; syncing: boolean }) => {
-  const { data: games, isError } = useChessGames(OPPONENT, range);
+// null (no filter) when `within` is empty or there's no rating to compare with
+const ratingRange = (
+  rating: number | undefined,
+  within: string,
+): RatingRange | null =>
+  rating === undefined || !within
+    ? null
+    : {
+        min: Math.max(0, rating - Number(within)),
+        max: rating + Number(within),
+      };
 
-  if (games?.length) {
+const Games = ({
+  filters,
+  opponentRating,
+  page,
+  onPageChange,
+  syncing,
+}: {
+  filters: GameFilters;
+  opponentRating: RatingRange | null;
+  page: number;
+  onPageChange: (page: number) => void;
+  syncing: boolean;
+}) => {
+  const { data, isError, isPlaceholderData } = useChessGames(
+    filters,
+    opponentRating,
+    page,
+  );
+
+  if (isError) return <p className='text-red-400'>Couldn’t load games.</p>;
+  if (!data) return <p className='text-gray-400'>Loading games…</p>;
+
+  const { games, results } = data;
+  const total = results.win + results.loss + results.draw;
+  if (!total) {
     return (
-      <>
-        <Summary games={games} />
-        <GamesTable games={games} />
-      </>
+      <p className='text-gray-400'>
+        {syncing ? 'Loading games…' : 'No games match these filters.'}
+      </p>
     );
   }
-  if (isError) return <p className='text-red-400'>Couldn’t load games.</p>;
-  if (!games || syncing) return <p className='text-gray-400'>Loading games…</p>;
-  return <p className='text-gray-400'>No games in this range.</p>;
+  return (
+    <div
+      aria-busy={isPlaceholderData}
+      className={cn('flex flex-col gap-6', isPlaceholderData && 'opacity-60')}
+    >
+      <Summary results={results} />
+      <GamesTable games={games} />
+      {total > PAGE_SIZE && (
+        <Pager page={page} total={total} onChange={onPageChange} />
+      )}
+    </div>
+  );
 };
 
 const ChessGamesPage = () => {
-  const [range, setRange] = useState<RangeKey>('7d');
+  const [filters, setFilters] = useState<GameFilters>({
+    opponent: null,
+    range: '7d',
+    timeClass: 'all',
+  });
+  const [ratingWithin, setRatingWithin] = useState('');
+  const [page, setPage] = useState(1);
   const sync = useSyncGames();
+  const { data: ratings } = useCurrentRatings();
+  const debouncedWithin = useDebounced(ratingWithin, RATING_DEBOUNCE_MS);
+  // undefined for 'all', which turns the rating filter off
+  const myRating = ratings?.[filters.timeClass];
+
+  const updateFilters = (changes: Partial<GameFilters>) => {
+    setFilters((current) => ({ ...current, ...changes }));
+    setPage(1);
+  };
 
   return (
     <main className='mx-auto flex min-h-dvh w-full max-w-5xl flex-col gap-6 px-4 py-8 font-sans'>
       <Head>
         <title>Chess games</title>
       </Head>
-      <header className='flex flex-wrap items-end justify-between gap-4'>
-        <div>
-          <h1 className='m-0 text-3xl font-semibold'>Chess games</h1>
-          <p className='m-0 mt-1 text-gray-400'>vs {OPPONENT}</p>
-        </div>
+      <header className='flex flex-wrap items-center justify-between gap-4'>
+        <h1 className='m-0 text-3xl font-semibold'>Chess games</h1>
         <div className='flex items-center gap-3 text-sm'>
           {sync.isError && (
             <span role='alert' className='text-red-400'>
@@ -57,27 +118,44 @@ const ChessGamesPage = () => {
           </button>
         </div>
       </header>
-      <div
-        role='group'
-        aria-label='Time range'
-        className='flex flex-wrap gap-2'
-      >
-        {RANGES.map(({ key, label }) => (
-          <button
-            key={key}
-            type='button'
-            aria-pressed={range === key}
-            onClick={() => setRange(key)}
-            className={cn(
-              'cursor-pointer rounded px-3 py-2 text-sm text-white',
-              range === key ? 'bg-blue-600' : 'bg-gray-700 hover:bg-gray-600',
-            )}
-          >
-            {label}
-          </button>
-        ))}
+      <div className='flex flex-col gap-3'>
+        <OpponentPicker
+          value={filters.opponent}
+          onChange={(opponent) => updateFilters({ opponent })}
+        />
+        <FilterButtons
+          label='Time range'
+          options={RANGES}
+          value={filters.range}
+          onChange={(range) => updateFilters({ range })}
+        />
+        <FilterButtons
+          label='Time control'
+          options={TIME_CLASSES.map((option) => ({
+            ...option,
+            detail: ratings?.[option.key],
+          }))}
+          value={filters.timeClass}
+          onChange={(timeClass) => updateFilters({ timeClass })}
+        />
+        {myRating !== undefined && (
+          <RatingFilter
+            value={ratingWithin}
+            onChange={(within) => {
+              setRatingWithin(within);
+              setPage(1);
+            }}
+            range={ratingRange(myRating, ratingWithin)}
+          />
+        )}
       </div>
-      <Games range={range} syncing={sync.isPending} />
+      <Games
+        filters={filters}
+        opponentRating={ratingRange(myRating, debouncedWithin)}
+        page={page}
+        onPageChange={setPage}
+        syncing={sync.isPending}
+      />
     </main>
   );
 };

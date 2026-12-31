@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { PlayerAvatar } from '@/components/remorse-chess/PlayerAvatar';
 import { PlayerLink } from '@/components/remorse-chess/PlayerLink';
 import {
@@ -16,22 +16,13 @@ import {
   ghostButton,
   goldButton,
 } from '@/components/remorse-chess/buttons';
+import { useDebounced } from '@/hooks/useDebounced';
 import { cn } from '@/lib/utils';
 import { requireLogin } from '@/services/auth';
 import type { PlayerMatch } from '@/types/remorse';
 
 const h2 = 'mb-3 text-xl font-bold text-white';
 const muted = 'text-[13.5px] text-[#a29e96]';
-
-// Waits for typing to pause before searching
-const useDebounced = (value: string, ms: number) => {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-  return debounced;
-};
 
 const relationOf = (following: boolean, followsYou: boolean) => {
   if (following && followsYou) return 'Friends · you can challenge each other';
