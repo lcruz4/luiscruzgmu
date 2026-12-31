@@ -17,8 +17,9 @@ Personal portfolio site (lcruz.dev) plus side projects, built on Next.js **Pages
 
 ## Structure
 
-- `pages/` — routes. `index.tsx` is the portfolio; `projects/*` are standalone apps (chess-review, kuromasu, workout-tracker, giant-order-tool).
+- `pages/` — routes. `index.tsx` is the portfolio; `projects/*` are standalone apps (chess-games, chess-review, kuromasu, workout-tracker, giant-order-tool).
 - `pages/api/` — API routes:
+  - `chess-games` — my chess.com games; `sync` copies new ones into the `chess_games` DB (`CHESS_GAMES_DB_URL`)
   - `chess-review` — Stockfish game analysis
   - `kitty-sort`, `remember-that`, `sms-code` — MacroDroid automations, Basic auth via `verifyMacroDroid` (`lib/utils.ts`)
   - `contact-me`, `plan-request` — Resend emails via `services/email.ts`; `random-gif` (Giphy)

@@ -7,6 +7,7 @@ type NavItem = { label: string; href?: string; children?: NavItem[] };
 
 const NAV: NavItem[] = [
   { label: 'Admin', href: '/admin' },
+  { label: 'Chess games', href: '/projects/chess-games' },
   { label: 'Chess review', href: '/projects/chess-review' },
   { label: 'Giant order tool', href: '/projects/giant-order-tool' },
   { label: 'Kuromasu', href: '/projects/kuromasu' },
